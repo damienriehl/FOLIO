@@ -1,6 +1,8 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Next Actions
 
-STATE: OpenGloss scorer ready for review. QA Release B awaits keys.
+STATE: OpenGloss table publication planned. QA Release B awaits keys.
+
+- [ ] Verify atomic publication of OpenGloss tables and hand the local branch to the orchestrator.
 
 - [ ] Review and integrate the duplicate-pair scoring branch after running the host gate in the worker report.
 
