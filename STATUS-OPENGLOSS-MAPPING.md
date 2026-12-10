@@ -1,8 +1,12 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss map 0-2-0; QA Release B awaits keys
+STATE: OpenGloss YAML header fix planned
 
 Last updated: 2026-11-08
+
+## YAML header validation
+
+On 2026-12-10, GitHub `main` and the assigned base `4cb1930` still used PyYAML's last-value-wins behavior for duplicate keys. The [plan](docs/plans/2026-12-10-0420-fix-sssom-duplicate-yaml-header-keys-plan.md) covers duplicate metadata and CURIE prefixes.
 
 ## What exists
 
