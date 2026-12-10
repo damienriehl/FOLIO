@@ -34,9 +34,14 @@ def _gold_pairs(gold: list[dict]) -> dict[tuple[str, str], dict]:
 
 
 def score(rows: list[dict], gold: list[dict]) -> dict:
-    """Compute precision, recall and judged predicate agreement (four decimals)."""
+    """Reject duplicate mapping pairs and compute metrics to four decimals."""
     pairs = _gold_pairs(gold)
-    emitted = {(row["subject_id"], row["object_id"]) for row in rows}
+    emitted = set()
+    for number, row in enumerate(rows, 1):
+        pair = (row["subject_id"], row["object_id"])
+        if pair in emitted:
+            raise ValueError(f"row {number}: duplicate subject/object pair: {pair}")
+        emitted.add(pair)
     judged = [row for row in rows if (row["subject_id"], row["object_id"]) in pairs]
     correct = [row for row in judged if pairs[row["subject_id"], row["object_id"]]["verdict"] == "correct"]
     gold_correct = {pair for pair, row in pairs.items() if row["verdict"] == "correct"}

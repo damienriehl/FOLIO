@@ -1,6 +1,8 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Next Actions
 
-STATE: OpenGloss cache retry ready for review. QA Release B awaits keys.
+STATE: OpenGloss scorer ready for review. QA Release B awaits keys.
+
+- [ ] Review and integrate the duplicate-pair scoring branch after running the host gate in the worker report.
 
 - [ ] Review and integrate the pinned OpenGloss cache retry branch using the worker report.
 

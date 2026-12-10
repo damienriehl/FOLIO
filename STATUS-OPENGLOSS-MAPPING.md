@@ -1,8 +1,22 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss cache retry ready for review. QA Release B awaits keys.
+STATE: OpenGloss scorer ready for review. QA Release B awaits keys.
 
 Last updated: 2026-12-10
+
+## Duplicate mapping pairs in scoring
+
+The scorer rejects repeated subject/object pairs before computing metrics
+and reports the repeated pair and its one-based data row. The CLI exits 1
+with the diagnostic on stderr and empty stdout. All eight focused tests
+passed after four regressions reproduced on the original scorer. The
+JSON score for all 23,885 checked-in mappings matches the original output
+byte for byte. See the
+[lightweight plan](docs/plans/2026-12-10-0155-fix-folio-opengloss-score-unique-pairs-plan.md).
+
+The full offline suite passed all 392 tests with cached PyArrow. The
+ontology annotation census reported the same 199 errors and 68 review
+findings as branch base `731c036`.
 
 ## Pinned Parquet cache recovery
 
