@@ -1,8 +1,14 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss map 0-2-0; QA Release B awaits keys
+STATE: Sense-table validation verified locally. QA Release B awaits keys.
 
-Last updated: 2026-11-08
+Last updated: 2026-12-10
+
+## Sense-table integrity
+
+The exporter validates the sidecar header and rows before building the graph. The function and CLI reject invalid input with a line number and preserve any prior output.
+
+All 50 focused tests and 379 full-suite tests passed. Fixture Turtle (94 triples) and checked-in mapping Turtle (225,406 triples) matched base `4cb1930` byte for byte. The ontology-annotation gate reported identical findings on base and candidate (199 failures and 68 review findings). See the [lightweight plan](docs/plans/2026-12-10-2238-fix-folio-opengloss-sense-table-integrity-plan.md).
 
 ## What exists
 

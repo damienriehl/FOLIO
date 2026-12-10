@@ -7,10 +7,36 @@ from pathlib import Path
 from rdflib import BNode, Graph, Literal, Namespace, URIRef
 from rdflib.namespace import DCTERMS, OWL, RDF, RDFS, SKOS, XSD
 
+from .sssom_writer import SENSE_COLUMNS
 from .validate import read_mapping_set, validate
 
 ONTOLEX = Namespace("http://www.w3.org/ns/lemon/ontolex#")
 SSSOM = Namespace("https://w3id.org/sssom/")
+
+
+def _read_senses(path: Path) -> dict[str, dict[str, str]]:
+    senses = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.reader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)
+        try:
+            columns = tuple(next(reader, []))
+            if columns != SENSE_COLUMNS:
+                raise ValueError(f"{path}:1: expected columns {SENSE_COLUMNS}, found {columns}")
+            for values in reader:
+                line = reader.line_num
+                if len(values) != len(columns):
+                    raise ValueError(f"{path}:{line}: expected {len(columns)} columns, found {len(values)}")
+                row = dict(zip(columns, values))
+                for field in ("sense_id", "lexeme_id"):
+                    if not row[field].strip():
+                        raise ValueError(f"{path}:{line}: missing {field}")
+                sense_id = row["sense_id"]
+                if sense_id in senses:
+                    raise ValueError(f"{path}:{line}: duplicate sense_id {sense_id!r}")
+                senses[sense_id] = row
+        except csv.Error as error:
+            raise ValueError(f"{path}:{reader.line_num}: {error}") from error
+    return senses
 
 
 def export(tsv_path: str | Path, senses_path: str | Path, out_path: str | Path) -> int:
@@ -19,8 +45,7 @@ def export(tsv_path: str | Path, senses_path: str | Path, out_path: str | Path) 
     findings = validate(header, rows)
     if findings:
         raise ValueError("Invalid mapping set: " + "; ".join(f"{f.code}: {f.message}" for f in findings))
-    with Path(senses_path).open(encoding="utf-8", newline="") as handle:
-        senses = {row["sense_id"]: row for row in csv.DictReader(handle, delimiter="\t", quoting=csv.QUOTE_NONE)}
+    senses = _read_senses(Path(senses_path))
     missing = sorted({row["object_id"][4:] for row in rows} - senses.keys())
     if missing:
         raise ValueError("Mapped sense missing from senses.tsv: " + ", ".join(missing))

@@ -1,6 +1,8 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Next Actions
 
-STATE: OpenGloss map 0-2-0; QA Release B awaits keys
+STATE: Sense-table validation verified locally. QA Release B awaits keys.
+
+- [ ] Review and integrate the OpenGloss sense-table validation branch.
 
 - [ ] [P2] Damien: send Mike Bommarito the drafted note asking OpenGloss to publish a sense and lexeme namespace, say whether sense indices stay stable across releases, and add a LICENSE file to opengloss-rs (the draft sits in this work's private handoff; it goes out in Damien's voice).
 - [ ] [P2] Decide whether to offer the mapping module upstream to alea-institute/FOLIO, which is a maintainer-relationship call.
