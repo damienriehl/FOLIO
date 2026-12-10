@@ -135,8 +135,60 @@ def test_export(tmp_path):
 def test_missing_sense(tmp_path):
     senses = tmp_path / "senses.tsv"
     senses.write_text((FIXTURES / "senses.tsv").read_text().replace("agreement:noun:0", "other:noun:0"))
-    with pytest.raises(ValueError, match="agreement:noun:0"):
+    with pytest.raises(ValueError, match="^Mapped sense missing from senses.tsv: agreement:noun:0$"):
         owl_export.export(FIXTURES / "mappings.tsv", senses, tmp_path / "out.ttl")
+
+
+@pytest.mark.parametrize("columns", [
+    "",
+    "sense_id\tlexeme_id\theadword\tpos\tsense_index\tdomain",
+    "sense_id\tlexeme_id\theadword\tpos\tsense_index\tdomain\tsense_id",
+])
+def test_export_rejects_invalid_sense_columns(tmp_path, columns):
+    senses = tmp_path / "senses.tsv"
+    senses.write_text(columns + "\n" if columns else "", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"senses\.tsv:1:.*column"):
+        owl_export.export(FIXTURES / "mappings.tsv", senses, tmp_path / "out.ttl")
+
+
+@pytest.mark.parametrize(("row", "detail"), [
+    ("", "expected 7 columns, found 0"),
+    ("unused:noun:0\tunused:noun\tunused\tnoun\t0\tlaw", "expected 7 columns, found 6"),
+    ("unused:noun:0\tunused:noun\tunused\tnoun\t0\tlaw\tGloss.\textra", "expected 7 columns, found 8"),
+    ("\tagreement:noun\tagreement\tnoun\t0\tlaw\tGloss.", "missing sense_id"),
+    ("  \tagreement:noun\tagreement\tnoun\t0\tlaw\tGloss.", "missing sense_id"),
+    ("unused:noun:0\t \tunused\tnoun\t0\tlaw\tGloss.", "missing lexeme_id"),
+    ("agreement:noun:0\tagreement:noun\tagreement\tnoun\t0\tlaw\tA conflicting gloss.",
+     "duplicate sense_id 'agreement:noun:0'"),
+])
+def test_export_rejects_invalid_sense_row(tmp_path, row, detail):
+    original = (FIXTURES / "senses.tsv").read_text(encoding="utf-8")
+    senses = tmp_path / "senses.tsv"
+    senses.write_text(original + row + "\n", encoding="utf-8")
+    out = tmp_path / "out.ttl"
+    previous = b"# Existing Turtle\r\n"
+    out.write_bytes(previous)
+    line = len(original.splitlines()) + 1
+    with pytest.raises(ValueError, match=rf"senses\.tsv:{line}: {detail}"):
+        owl_export.export(FIXTURES / "mappings.tsv", senses, out)
+    assert out.read_bytes() == previous
+
+
+def test_export_cli_rejects_duplicate_sense_without_overwriting_output(tmp_path):
+    lines = (FIXTURES / "senses.tsv").read_text(encoding="utf-8").splitlines()
+    senses = tmp_path / "senses.tsv"
+    senses.write_text("\n".join(lines + [lines[1]]) + "\n", encoding="utf-8")
+    out = tmp_path / "out.ttl"
+    previous = b"# Existing Turtle\r\n"
+    out.write_bytes(previous)
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "export_opengloss_owl.py"), str(FIXTURES / "mappings.tsv"),
+         "--senses", str(senses), "--out", str(out)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert f"senses.tsv:{len(lines) + 1}: duplicate sense_id 'agreement:noun:0'" in result.stderr
+    assert out.read_bytes() == previous
 
 
 def test_score():
