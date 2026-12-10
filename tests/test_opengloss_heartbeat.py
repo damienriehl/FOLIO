@@ -151,6 +151,100 @@ def test_folio_only_reuses_verified_cache(repo):
     assert receipt['folio_sha256']['after'] == hashlib.sha256(b'changed').hexdigest()
 
 
+@pytest.fixture
+def pinned_rebuild(repo):
+    root, upstream, scripts, _, _, _ = repo
+    (root / 'FOLIO.owl').write_bytes(b'changed')
+    revision = upstream['opengloss']['revision']
+
+    def fetch(url):
+        return [] if '?' in url else {'sha': revision, 'siblings': []}
+
+    def rebuild(download):
+        return run(root, fetch_json=fetch, download=download, scripts=scripts)
+
+    return rebuild, root / '.cache/opengloss' / revision
+
+
+def test_interrupted_pinned_download_can_retry(repo, pinned_rebuild):
+    root, _, _, _, valid_download, _ = repo
+    rebuild, cache = pinned_rebuild
+
+    def interrupted(url, dest):
+        dest.write_bytes(b'partial')
+        raise OSError('interrupted transfer')
+
+    with pytest.raises(OSError, match='interrupted transfer'):
+        rebuild(interrupted)
+    assert list(cache.iterdir()) == []
+    assert not (root / 'calls').exists()
+
+    result = rebuild(valid_download)
+    assert result.exit_code == 0 and result.decision == 'auto'
+    assert list(cache.iterdir()) == [cache / 'train.parquet']
+    assert (cache / 'train.parquet').read_bytes() == b'parquet'
+    assert (root / 'calls').read_text().splitlines() == ['build', 'validate', 'export', 'score']
+
+
+def test_wrong_digest_does_not_publish_pinned_download(repo, pinned_rebuild):
+    rebuild, cache = pinned_rebuild
+
+    def wrong_digest(url, dest):
+        dest.write_bytes(b'wrong contents')
+
+    with pytest.raises(ValueError, match='pinned parquet hash mismatch: data/train.parquet'):
+        rebuild(wrong_digest)
+    assert list(cache.iterdir()) == []
+    assert not (repo[0] / 'calls').exists()
+
+
+def test_pinned_download_fills_only_missing_cache_file(repo, pinned_rebuild):
+    root, upstream, *_ = repo
+    rebuild, cache = pinned_rebuild
+    cached = cache / 'train.parquet'
+    missing = cache / 'test.parquet'
+    extra = b'another parquet file'
+    upstream['opengloss']['files'].append({
+        'path': 'data/test.parquet', 'sha256': hashlib.sha256(extra).hexdigest(),
+    })
+    (root / 'mappings/opengloss/upstream.json').write_text(json.dumps(upstream))
+    cache.mkdir(parents=True)
+    cached.write_bytes(b'parquet')
+    cached_stat = cached.stat()
+    transfers = []
+
+    def download_missing(url, dest):
+        dest.write_bytes(extra)
+        transfers.append((url, dest, missing.exists()))
+
+    assert rebuild(download_missing).decision == 'auto'
+    [(url, staged, published_during_transfer)] = transfers
+    dataset = upstream['opengloss']['dataset']
+    assert url == f'https://huggingface.co/datasets/{dataset}/resolve/old/data/test.parquet'
+    assert staged.parent == cache and staged != missing
+    assert not published_during_transfer
+    assert set(cache.iterdir()) == {cached, missing}
+    assert missing.read_bytes() == extra
+    assert cached.read_bytes() == b'parquet'
+    assert cached.stat().st_ino == cached_stat.st_ino
+    assert cached.stat().st_mtime_ns == cached_stat.st_mtime_ns
+
+
+def test_pinned_download_replaces_corrupt_cache_entry(repo, pinned_rebuild):
+    _, upstream, _, _, valid_download, downloads = repo
+    rebuild, cache = pinned_rebuild
+    cached = cache / 'train.parquet'
+    cache.mkdir(parents=True)
+    cached.write_bytes(b'partial from an older run')
+
+    assert rebuild(valid_download).decision == 'auto'
+
+    assert list(cache.iterdir()) == [cached]
+    assert cached.read_bytes() == b'parquet'
+    dataset = upstream['opengloss']['dataset']
+    assert downloads == [f'https://huggingface.co/datasets/{dataset}/resolve/old/data/train.parquet']
+
+
 def test_workflow_contract():
     source = (Path(__file__).parents[1] / '.github/workflows/opengloss-mapping-heartbeat.yml').read_text()
     workflow = yaml.safe_load(source)

@@ -119,7 +119,7 @@ def run(repo_root: Path | str = '.', *, fetch_json: Callable = fetch_json,
     """Regenerate through the four public CLIs; preserve receipts on CLI failure.
 
     ``parquet_dir`` can supply the pinned local parquet cache for a FOLIO-only
-    rebuild. Otherwise missing cache files are fetched at their pinned revision.
+    rebuild. Missing or corrupt cache files are fetched at their pinned revision.
     CLI script paths may be overridden individually, including by absolute paths.
     """
     root = Path(repo_root).resolve()
@@ -174,15 +174,27 @@ def run(repo_root: Path | str = '.', *, fetch_json: Callable = fetch_json,
             if relative.is_absolute() or '..' in relative.parts:
                 raise ValueError(f'unsafe parquet path: {relative}')
             dest = parquet / relative.name
-            if state.opengloss_changed or not dest.is_file():
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                url = (f'https://huggingface.co/datasets/{state.dataset}/resolve/'
-                       f'{quote(state.revision, safe="")}/{quote(str(relative), safe="/")}')
+            expected = None if state.opengloss_changed else item['sha256'].removeprefix('sha256:')
+            if expected is not None and dest.is_file() and sha256_file(dest) == expected:
+                continue
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            url = (f'https://huggingface.co/datasets/{state.dataset}/resolve/'
+                   f'{quote(state.revision, safe="")}/{quote(str(relative), safe="/")}')
+            if expected is None:
                 download(url, dest)
-            digest = sha256_file(dest)
-            if not state.opengloss_changed and digest != item['sha256'].removeprefix('sha256:'):
-                raise ValueError(f'pinned parquet hash mismatch: {relative}')
-            item['sha256'] = digest
+                item['sha256'] = sha256_file(dest)
+                continue
+
+            with tempfile.NamedTemporaryFile(dir=dest.parent, prefix='.opengloss-',
+                                             suffix='.partial', delete=False) as temporary:
+                pending = Path(temporary.name)
+            try:
+                download(url, pending)
+                if sha256_file(pending) != expected:
+                    raise ValueError(f'pinned parquet hash mismatch: {relative}')
+                pending.replace(dest)
+            finally:
+                pending.unlink(missing_ok=True)
         if state.opengloss_changed:
             og['files'] = files
             og['schema_fingerprint'] = schema_fingerprint(parquet / PurePosixPath(files[0]['path']).name)

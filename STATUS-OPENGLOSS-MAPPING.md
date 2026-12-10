@@ -1,8 +1,21 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss YAML merged and sense-table verified. QA Release B awaits keys.
+STATE: OpenGloss cache retry ready for review. QA Release B awaits keys.
 
 Last updated: 2026-12-10
+
+## Pinned Parquet cache recovery
+
+On a FOLIO-only rebuild, the heartbeat verifies each cached file against its
+pin. It downloads missing or corrupt files to temporary siblings and publishes
+them with an atomic replacement after SHA-256 verification. Valid cache files
+are reused, and failed downloads are cleaned up.
+
+All 28 offline heartbeat tests pass, including interruption and recovery,
+wrong-digest cleanup, reuse of a valid sibling, and replacement of an older
+corrupt entry. The full suite passed 386 tests with two PyArrow skips. The
+ontology annotation census found the same 199 errors and 68 review findings as
+base `53efb3bc2`. See the [lightweight plan](docs/plans/2026-12-10-0056-fix-folio-heartbeat-verified-parquet-cache-publication-plan.md).
 
 ## Sense-table integrity
 
