@@ -157,6 +157,51 @@ def test_low_score_never_links_and_writer_cleans_text(tmp_path):
     assert b'\r' not in (tmp_path / 'g.tsv').read_bytes()
 
 
+def test_shared_writer_keeps_previous_table_on_row_failure(tmp_path):
+    from opengloss_mapping.sssom_writer import COLUMNS, _write
+
+    path = tmp_path / 'mapping.tsv'
+    previous = b'previous table\n'
+    path.write_bytes(previous)
+    header = {'mapping_set_id': 'example', 'mapping_set_title': 'Café mapping'}
+    row = {
+        'comment': 'First\r\nsecond',
+        'subject_id': 'FOLIO:cafe',
+        'subject_label': '"Café"',
+        'predicate_id': 'skos:exactMatch',
+        'object_id': 'OGS:cafe:noun:0',
+        'object_label': 'Café',
+        'mapping_justification': 'semapv:LexicalMatching',
+        'confidence': '1.0',
+        'subject_match_field': 'rdfs:label',
+        'object_match_field': 'rdfs:label',
+        'match_string': 'café\tshop',
+    }
+
+    def interrupted_rows():
+        yield row
+        raise RuntimeError('row source failed')
+
+    with pytest.raises(RuntimeError, match='row source failed'):
+        _write(path, COLUMNS, interrupted_rows(), header)
+
+    assert path.read_bytes() == previous
+    assert list(tmp_path.iterdir()) == [path]
+
+    _write(path, COLUMNS, iter([row]), header)
+
+    assert path.read_bytes() == (
+        '# mapping_set_id: example\n'
+        '# mapping_set_title: Café mapping\n'
+        'subject_id\tsubject_label\tpredicate_id\tobject_id\tobject_label\t'
+        'mapping_justification\tconfidence\tsubject_match_field\tobject_match_field\t'
+        'match_string\tcomment\n'
+        'FOLIO:cafe\t"Café"\tskos:exactMatch\tOGS:cafe:noun:0\tCafé\t'
+        'semapv:LexicalMatching\t1.0\trdfs:label\trdfs:label\tcafé shop\tFirst  second\n'
+    ).encode('utf-8')
+    assert list(tmp_path.iterdir()) == [path]
+
+
 def test_json_excludes_wordnet(tmp_path):
     from opengloss_mapping.senses import load_json
     senses = json.loads((FIXTURES / 'senses-mini.json').read_text())
