@@ -203,6 +203,38 @@ def test_score():
     assert score.score([], [])["predicate_agreement"] is None
 
 
+@pytest.mark.parametrize(("row_index", "predicate"), [
+    pytest.param(0, "skos:broadMatch", id="identical"),
+    pytest.param(0, "skos:closeMatch", id="conflicting-predicates"),
+    pytest.param(-1, "skos:relatedMatch", id="unjudged"),
+])
+def test_score_rejects_duplicate_mapping_pairs(row_index, predicate):
+    _, rows = validate.read_mapping_set(FIXTURES / "mappings.tsv")
+    gold = score.read_gold(FIXTURES / "gold.tsv")
+    repeated = {**rows[row_index], "predicate_id": predicate}
+    pair = (repeated["subject_id"], repeated["object_id"])
+    rows.append(repeated)
+
+    with pytest.raises(ValueError) as error:
+        score.score(rows, gold)
+    assert str(error.value) == f"row {len(rows)}: duplicate subject/object pair: {pair}"
+
+
+def test_score_cli_rejects_duplicate_mapping_pairs(tmp_path):
+    original = (FIXTURES / "mappings.tsv").read_text(encoding="utf-8")
+    path = tmp_path / "duplicate.tsv"
+    path.write_text(original + original.splitlines()[-1] + "\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "score_opengloss_mappings.py"), str(path),
+         "--gold", str(FIXTURES / "gold.tsv"), "--json"],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert result.stdout == ""
+    assert result.stderr == "ERROR: row 7: duplicate subject/object pair: ('FOLIO:B', 'OGS:duty:noun:0')\n"
+
+
 def test_clis(tmp_path):
     def run(name, *args):
         return subprocess.run([sys.executable, str(SCRIPTS / name), *map(str, args)], capture_output=True, text=True)
@@ -211,7 +243,22 @@ def test_clis(tmp_path):
     result = run("export_opengloss_owl.py", FIXTURES / "mappings.tsv", "--senses", FIXTURES / "senses.tsv", "--out", tmp_path / "out.ttl")
     assert result.returncode == 0 and "triples" in result.stdout
     result = run("score_opengloss_mappings.py", FIXTURES / "mappings.tsv", "--gold", FIXTURES / "gold.tsv", "--json")
-    assert result.returncode == 0 and json.loads(result.stdout)["precision"] == 0.75
+    assert result.returncode == 0
+    assert json.loads(result.stdout) == {
+        "emitted_judged": 4,
+        "judged": 5,
+        "precision": 0.75,
+        "predicate_agreement": 0.5,
+        "recall": 0.75,
+        "rows": 6,
+        "rows_by_predicate": {
+            "skos:broadMatch": 1,
+            "skos:closeMatch": 1,
+            "skos:exactMatch": 2,
+            "skos:narrowMatch": 1,
+            "skos:relatedMatch": 1,
+        },
+    }
     bad = tmp_path / "bad.tsv"
     bad.write_text((FIXTURES / "mappings.tsv").read_text().replace("0.700", "0"))
     result = run("validate_opengloss_mappings.py", bad)
