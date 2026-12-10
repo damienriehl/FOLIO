@@ -1,12 +1,16 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss YAML header fix planned
+STATE: OpenGloss YAML header fix ready for review
 
 Last updated: 2026-11-08
 
 ## YAML header validation
 
-On 2026-12-10, GitHub `main` and the assigned base `4cb1930` still used PyYAML's last-value-wins behavior for duplicate keys. The [plan](docs/plans/2026-12-10-0420-fix-sssom-duplicate-yaml-header-keys-plan.md) covers duplicate metadata and CURIE prefixes.
+On 2026-12-10, GitHub `main` and the assigned base `4cb1930` still used PyYAML's last-value-wins behavior for duplicate keys. The shared SSSOM reader now rejects repeated explicit keys while retaining safe YAML loading and merge precedence. [Implementation plan](docs/plans/2026-12-10-0420-fix-sssom-duplicate-yaml-header-keys-plan.md)
+
+The three malformed fixtures now produce parse findings with exit status 1. The focused suite passed 44 tests, and the full offline suite passed 373. The committed mapping validates at 23,885 rows and exports 225,406 Turtle triples. The documented ontology annotation census reports the same 199 errors on the base and patched trees.
+
+The changes are ready for orchestrator review on the local branch. The legacy Markdown scanner associates this state and its open action with `folio`. The current ledger dashboard no longer imports these Markdown files.
 
 ## What exists
 
