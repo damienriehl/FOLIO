@@ -1,6 +1,6 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: Sense-table validation verified locally. QA Release B awaits keys.
+STATE: OpenGloss YAML merged and sense-table verified. QA Release B awaits keys.
 
 Last updated: 2026-12-10
 
@@ -9,6 +9,14 @@ Last updated: 2026-12-10
 The exporter validates the sidecar header and rows before building the graph. The function and CLI reject invalid input with a line number and preserve any prior output.
 
 All 50 focused tests and 379 full-suite tests passed. Fixture Turtle (94 triples) and checked-in mapping Turtle (225,406 triples) matched base `4cb1930` byte for byte. The ontology-annotation gate reported identical findings on base and candidate (199 failures and 68 review findings). See the [lightweight plan](docs/plans/2026-12-10-2238-fix-folio-opengloss-sense-table-integrity-plan.md).
+
+## YAML header validation
+
+On 2026-12-10, GitHub `main` and the assigned base `4cb1930` still used PyYAML's last-value-wins behavior for duplicate keys. The shared SSSOM reader now rejects repeated explicit keys while retaining safe YAML loading and merge precedence. [Implementation plan](docs/plans/2026-12-10-0420-fix-sssom-duplicate-yaml-header-keys-plan.md)
+
+The three malformed fixtures now produce parse findings with exit status 1. The focused suite passed 44 tests, and the full offline suite passed 373. The committed mapping validates at 23,885 rows and exports 225,406 Turtle triples. The documented ontology annotation census reports the same 199 errors on the base and patched trees.
+
+The changes are ready for orchestrator review on the local branch. The legacy Markdown scanner associates this state and its open action with `folio`. The current ledger dashboard no longer imports these Markdown files.
 
 ## What exists
 

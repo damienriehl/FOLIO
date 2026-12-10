@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 from rdflib import Graph, Namespace, URIRef
 from rdflib.namespace import OWL, RDF, SKOS
 
@@ -21,6 +22,44 @@ def test_valid_mapping():
     header, rows = validate.read_mapping_set(FIXTURES / "mappings.tsv")
     assert len(rows) == 6
     assert validate.validate(header, rows, FIXTURES / "folio.owl") == []
+
+
+@pytest.mark.parametrize(("fixture", "key"), [
+    ("duplicate-mapping-set-id.tsv", "mapping_set_id"),
+    ("duplicate-curie-map.tsv", "curie_map"),
+    ("duplicate-curie-prefix.tsv", "FOLIO"),
+])
+def test_duplicate_yaml_keys_are_parse_findings(fixture, key):
+    result = subprocess.run(
+        [sys.executable, str(SCRIPTS / "validate_opengloss_mappings.py"), str(FIXTURES / fixture)],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 1, result.stdout
+    assert result.stdout.startswith("parse:")
+    assert f"duplicate key {key!r}" in result.stdout
+    assert "FAIL: 1 findings" in result.stdout
+
+
+def test_yaml_merge_overrides_are_preserved(tmp_path):
+    original = (FIXTURES / "mappings.tsv").read_text(encoding="utf-8")
+    path = tmp_path / "merged.tsv"
+    path.write_text(
+        "# defaults: &defaults {FOLIO: 'https://example.invalid/wrong-folio/'}\n"
+        + original.replace("# curie_map:\n", "# curie_map: &curies\n#   <<: *defaults\n", 1)
+        .replace("# mapping_set_id:", "# copied_curies: {<<: *curies}\n# mapping_set_id:", 1),
+        encoding="utf-8",
+    )
+    header, rows = validate.read_mapping_set(path)
+    assert header["copied_curies"] == header["curie_map"]
+    assert validate.validate(header, rows, FIXTURES / "folio.owl") == []
+
+
+def test_yaml_python_tags_are_rejected(tmp_path):
+    path = tmp_path / "unsafe-tag.tsv"
+    path.write_text("# mapping_set_title: !!python/tuple [OpenGloss, fixture]\n", encoding="utf-8")
+    with pytest.raises(yaml.YAMLError, match="could not determine a constructor"):
+        validate.read_mapping_set(path)
 
 
 @pytest.mark.parametrize(("code", "old", "new"), [
