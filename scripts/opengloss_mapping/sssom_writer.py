@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import csv
+from contextlib import suppress
 from dataclasses import asdict
 from pathlib import Path
+from stat import S_IMODE
 from typing import Iterable
+from uuid import uuid4
 
 import yaml
 
@@ -32,18 +35,26 @@ def clean(value: object) -> str:
 def _write(path: str | Path, columns: tuple[str, ...], rows: Iterable[dict], header: dict | None = None) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open('w', encoding='utf-8', newline='') as stream:
-        if header is not None:
-            for line in yaml.safe_dump(header, sort_keys=False, allow_unicode=True).splitlines():
-                stream.write('# ' + line + '\n')
-        writer = csv.DictWriter(stream, fieldnames=columns, delimiter='\t', lineterminator='\n',
-                                quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
-        writer.writeheader()
-        for row in rows:
-            cleaned = {key: clean(row[key]) for key in columns}
-            if any(any(char in value for char in '\t\r\n') for value in cleaned.values()):
-                raise ValueError('TSV delimiter or control character survived cleaning')
-            writer.writerow(cleaned)
+    pending = path.with_name(f'.opengloss-{uuid4().hex}.partial')
+    stream = pending.open('x', encoding='utf-8', newline='')
+    try:
+        with stream:
+            if header is not None:
+                for line in yaml.safe_dump(header, sort_keys=False, allow_unicode=True).splitlines():
+                    stream.write('# ' + line + '\n')
+            writer = csv.DictWriter(stream, fieldnames=columns, delimiter='\t', lineterminator='\n',
+                                    quoting=csv.QUOTE_NONE, quotechar=None, escapechar=None)
+            writer.writeheader()
+            for row in rows:
+                cleaned = {key: clean(row[key]) for key in columns}
+                if any(any(char in value for char in '\t\r\n') for value in cleaned.values()):
+                    raise ValueError('TSV delimiter or control character survived cleaning')
+                writer.writerow(cleaned)
+        with suppress(FileNotFoundError):
+            pending.chmod(S_IMODE(path.stat().st_mode))
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
 
 
 def write_sssom(path: str | Path, header: dict, rows: list[dict]) -> None:

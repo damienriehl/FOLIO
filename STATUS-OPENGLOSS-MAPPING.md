@@ -1,15 +1,20 @@
 # FOLIO-to-OpenGloss Mapping (R8) — Status
 
-STATE: OpenGloss table publication planned. QA Release B awaits keys.
+STATE: OpenGloss table publication verified locally. QA Release B awaits keys.
 
 Last updated: 2026-12-10
 
 ## OpenGloss table publication
 
-The shared writer still opens the destination directly on GitHub `main` and
-the assigned local base `2f4e8f8`. The
-[lightweight plan](docs/plans/2026-12-10-0313-fix-folio-opengloss-table-atomic-publication-plan.md)
-covers atomic replacement for each mapping, sense, and gap table.
+The shared writer stages each mapping, senses, or gaps table beside its
+destination and replaces it after serialization and close. A row iterator
+failure preserves the previous bytes and removes the temporary file. The
+successful retry verifies the exact UTF-8 header, TSV column order, literal
+quotes, cleaned fields, and LF endings. All 90 builder tests and all 393
+repository tests passed with PyArrow. The annotation census matched the
+assigned base `2f4e8f8` with 199 failures and 68 review findings.
+
+See the [lightweight plan](docs/plans/2026-12-10-0313-fix-folio-opengloss-table-atomic-publication-plan.md).
 
 ## Duplicate mapping pairs in scoring
 
