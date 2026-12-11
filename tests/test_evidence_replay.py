@@ -101,6 +101,45 @@ def test_cli_replays_complete_bundle(tmp_path):
     assert json.loads(completed.stdout)["verified"] is True
 
 
+@pytest.mark.parametrize("failure", ["missing", "tampered"])
+def test_cli_replay_failures_emit_diagnostic_without_success_json(tmp_path, failure):
+    target = bundle(tmp_path)
+    if failure == "missing":
+        (target / "report.json").unlink()
+    else:
+        (target / "report.json").write_bytes(
+            (target / "report.json").read_bytes() + b" "
+        )
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts/run_ontology_hydration_qa.py"),
+            "--bundle", str(target), "--replay",
+            "--report-schema", str(SCHEMA),
+        ],
+        cwd=ROOT, text=True, capture_output=True, check=False, timeout=20,
+    )
+    assert completed.returncode == 1
+    assert completed.stderr.strip()
+    assert completed.stdout == ""
+
+
+def test_missing_assembly_arguments_create_no_bundle(tmp_path, monkeypatch, capsys):
+    # Runs in-process: the offline canary forbids unexpected child commands.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "run_ontology_hydration_qa_under_test", ROOT / "scripts/run_ontology_hydration_qa.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    target = tmp_path / "never-created"
+    monkeypatch.setattr(sys, "argv", ["run_ontology_hydration_qa.py", "--bundle", str(target)])
+    assert module.main() != 0
+    assert "missing assembly inputs" in capsys.readouterr().err
+    assert not target.exists()
+
+
 def test_fresh_sha_bundle_replays_correction_source_lineage(tmp_path):
     source, candidate, ledger, correction_evidence = correction_fixture(tmp_path)
     baseline = tmp_path / "baseline.owl"
