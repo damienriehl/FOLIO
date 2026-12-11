@@ -124,17 +124,19 @@ def test_cli_replay_failures_emit_diagnostic_without_success_json(tmp_path, fail
     assert completed.stdout == ""
 
 
-def test_missing_assembly_arguments_create_no_bundle(tmp_path):
-    target = tmp_path / "never-created"
-    completed = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "scripts/run_ontology_hydration_qa.py"),
-            "--bundle", str(target),
-        ],
-        cwd=ROOT, text=True, capture_output=True, check=False, timeout=20,
+def test_missing_assembly_arguments_create_no_bundle(tmp_path, monkeypatch, capsys):
+    # Runs in-process: the offline canary forbids unexpected child commands.
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "run_ontology_hydration_qa_under_test", ROOT / "scripts/run_ontology_hydration_qa.py"
     )
-    assert completed.returncode != 0
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    target = tmp_path / "never-created"
+    monkeypatch.setattr(sys, "argv", ["run_ontology_hydration_qa.py", "--bundle", str(target)])
+    assert module.main() != 0
+    assert "missing assembly inputs" in capsys.readouterr().err
     assert not target.exists()
 
 
