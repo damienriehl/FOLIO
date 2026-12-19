@@ -2,7 +2,13 @@
 
 STATE: foli-1 local build reviewed and committed; full-size manifest preflight and live canary unverified. foli-2 offline qualification repairs verified; live Release B qualification remains blocked.
 
-Last updated: 2026-10-26
+Last updated: 2026-12-19
+
+## 2026-12-19 — foli-2 refresh against main
+
+- Merged `main` into `drawdown/foli-2` (PR #9) and resolved the status-file conflicts in favor of main's current foli-1 state plus foli-2's open lines.
+- Fixed both open Codex review findings: the trusted runner now applies semantic qualification verification to supplied correction evidence, and qualification replay binds each round's responses to reconstructed blind requests and route-checked receipts. Evidence without batch bindings now fails closed.
+- Local full suite: `489 passed, 2 skipped` (pyarrow absent from the test requirements). No provider calls, credentials, spend, or ontology changes.
 
 ## 2026-10-26 — foli-2 offline qualification build
 
