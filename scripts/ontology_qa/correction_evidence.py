@@ -12,11 +12,12 @@ from jsonschema import Draft202012Validator
 from .corrections import apply_correction_batch
 from .correction_pipeline import correction_response_schema
 from .evals import (
-    correction_cases, load_slice_controls, score_qualification_rounds,
+    correction_cases, load_slice_controls, qualification_records,
+    score_qualification_rounds,
 )
 from .records import canonical_json, content_hash
 from .reporting import validate_qualification_hash
-from .qualification import create_qualification
+from .qualification import create_qualification, verify_qualification_batches
 
 
 def _canonical_json_file(path: Path) -> Any:
@@ -167,6 +168,15 @@ def verify_correction_lineage(
             rounds = qualification.get("metrics", {}).get("evaluation_rounds")
             if not isinstance(rounds, list) or len(rounds) != 2:
                 raise ValueError(f"correction qualification lacks rounds: {role}")
+            verify_qualification_batches(
+                qualification,
+                groups=[(
+                    Path(prompt_path).read_text(encoding="utf-8"),
+                    qualification_records(role_cases, correction_role=True)[0],
+                )],
+                schema=role_schema,
+                batch_size=int(model_policy["operations"]["batch_size"]),
+            )
             recomputed = score_qualification_rounds(
                 role_cases, rounds, role=role,
                 minimum_cases_per_slice=int(

@@ -38,7 +38,7 @@ from ontology_qa.evals import (
 )
 from ontology_qa.execution import (
     BudgetExceeded, ImmutableReviewCache, ReviewBudget, ReviewExecutor,
-    request_identity,
+    provider_schema, request_identity,
 )
 from ontology_qa.providers.base import (
     ProviderError, ReviewRequest, wait_before_retry,
@@ -116,21 +116,7 @@ def _tool_manifest() -> dict[str, Any]:
     return {"tool_hash": content_hash(canonical_json(body)), **body}
 
 
-def _provider_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """Project the closed schema onto provider-supported structural keywords."""
-    unsupported = {"allOf", "if", "then", "else", "uniqueItems"}
-    return {
-        key: (
-            _provider_schema(value) if isinstance(value, dict)
-            else [
-                _provider_schema(item) if isinstance(item, dict) else item
-                for item in value
-            ] if isinstance(value, list)
-            else value
-        )
-        for key, value in schema.items()
-        if key not in unsupported
-    }
+_provider_schema = provider_schema
 
 
 def _call(
@@ -766,6 +752,15 @@ def main() -> int:
                         "correction-verifier-2": "correction_verifier_2",
                     }.items()
                 },
+                model_policy=model_policy,
+                slice_controls_path=bundle.root / "eval-slice-controls.json",
+                review_schema_path=bundle.root / "review-schema.json",
+                proposal_prompt_path=(
+                    bundle.root / "prompt-correction-proposal.md"
+                ),
+                verification_prompt_path=(
+                    bundle.root / "prompt-correction-verification.md"
+                ),
             )
             ledger_roots = {
                 item["root_record_id"]

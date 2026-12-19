@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from .execution import provider_schema, request_identity
 from .records import canonical_json, content_hash
 
 ROLES = {
@@ -157,3 +158,69 @@ def require_current_qualification(
     if content_hash(canonical_json(body)) != claimed:
         raise ValueError("qualification hash mismatch")
     return claimed
+
+
+def verify_qualification_batches(
+    qualification: dict[str, Any],
+    *,
+    groups: list[tuple[str, list[dict[str, Any]]]],
+    schema: dict[str, Any],
+    batch_size: int,
+) -> None:
+    """Bind scored rounds to the blind requests and receipts that produced them.
+
+    ``groups`` lists each (prompt, blind records) dispatch in qualification
+    order, reconstructed from snapshots rather than from retained evidence.
+    """
+    role = qualification.get("role")
+    metrics = qualification.get("metrics", {})
+    retained_rounds = metrics.get("evaluation_batches")
+    rounds = metrics.get("evaluation_rounds")
+    if (
+        not isinstance(retained_rounds, list) or len(retained_rounds) != 2
+        or not isinstance(rounds, list) or len(rounds) != 2
+    ):
+        raise ValueError(
+            f"qualification lacks request and receipt bindings: {role}"
+        )
+    request_schema = provider_schema(schema)
+    for repeat, (retained, responses) in enumerate(zip(retained_rounds, rounds)):
+        expected = []
+        for prompt, records in groups:
+            for offset in range(0, len(records), batch_size):
+                batch = records[offset:offset + batch_size]
+                expected.append((batch, request_identity(
+                    provider=qualification["provider"],
+                    model=qualification["requested_model"],
+                    reasoning=qualification["reasoning"], prompt=prompt,
+                    records=batch, schema=request_schema,
+                    qualification_hash=f"qualification-eval:{repeat + 1}",
+                    policy_hash=qualification["policy_hash"],
+                    candidate_hash=qualification["corpus_hash"],
+                )))
+        if not isinstance(retained, list) or len(retained) != len(expected):
+            raise ValueError(
+                f"qualification lacks request and receipt bindings: {role}"
+            )
+        bound = []
+        for item, (batch, request_id) in zip(retained, expected):
+            receipt = item.get("receipt") if isinstance(item, dict) else None
+            if (
+                not isinstance(receipt, dict)
+                or item.get("request_id") != request_id
+                or item.get("records") != batch
+                or receipt.get("request_id") != request_id
+                or receipt.get("provider") != qualification["provider"]
+                or receipt.get("requested_model")
+                != qualification["requested_model"]
+                or receipt.get("actual_model") != qualification["actual_model"]
+                or not isinstance(receipt.get("responses"), list)
+            ):
+                raise ValueError(
+                    f"qualification request or receipt binding differs: {role}"
+                )
+            bound.extend(receipt["responses"])
+        if bound != responses:
+            raise ValueError(
+                f"qualification responses differ from receipts: {role}"
+            )

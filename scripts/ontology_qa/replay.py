@@ -11,13 +11,13 @@ import yaml
 from rdflib import Graph
 
 from .evals import (
-    corpus_identity, load_cases, load_slice_controls,
+    corpus_identity, load_cases, load_slice_controls, qualification_records,
     score_qualification_rounds,
 )
 from .correction_evidence import verify_correction_lineage
 from .reconcile import reconcile
 from .records import canonical_json, content_hash
-from .qualification import create_qualification
+from .qualification import create_qualification, verify_qualification_batches
 from .reporting import validate_artifact_hash, validate_qualification_hash
 from .sampling import (
     build_legacy_records, evaluate_surveillance,
@@ -166,6 +166,9 @@ def replay_bundle(bundle_path: str | Path, *, report_schema_path: str | Path) ->
             content_hash(case["case_id"]): case["case_id"]
             for case in evaluation_cases
         }
+        evaluation_records, _ = qualification_records(
+            evaluation_cases, correction_role=False
+        )
         for qualification in (primary_q, independent_q):
             rounds = qualification["metrics"].get(
                 "evaluation_rounds"
@@ -185,6 +188,21 @@ def replay_bundle(bundle_path: str | Path, *, report_schema_path: str | Path) ->
                     )
                 for response in responses:
                     Draft202012Validator(schema).validate(response)
+            verify_qualification_batches(
+                qualification,
+                groups=[
+                    (
+                        (root / f"prompt-{family}.md").read_text(encoding="utf-8"),
+                        [
+                            record for record in evaluation_records
+                            if record["family"] == family
+                        ],
+                    )
+                    for family in ("definition", "example", "translation")
+                ],
+                schema=schema,
+                batch_size=int(model_policy["operations"]["batch_size"]),
+            )
             recomputed = score_qualification_rounds(
                 evaluation_cases, rounds, role=qualification["role"],
                 minimum_cases_per_slice=int(
