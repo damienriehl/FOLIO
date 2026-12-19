@@ -222,6 +222,8 @@ def replay_bundle(bundle_path: str | Path, *, report_schema_path: str | Path) ->
                     raise ValueError(
                         f"qualification metric differs on replay: {field}"
                     )
+            if qualification.get("thresholds") != model_policy["qualification"]:
+                raise ValueError("qualification thresholds differ from policy")
             replayed = create_qualification(
                 role=qualification["role"], route_id=qualification["route_id"],
                 provider=qualification["provider"],
@@ -232,7 +234,7 @@ def replay_bundle(bundle_path: str | Path, *, report_schema_path: str | Path) ->
                 prompt_hash=qualification["prompt_hash"],
                 schema_hash=qualification["schema_hash"],
                 policy_hash=qualification["policy_hash"], metrics=recomputed,
-                thresholds=qualification["thresholds"],
+                thresholds=model_policy["qualification"],
                 qualified_at=qualification["qualified_at"],
                 valid_until=qualification["valid_until"],
             )

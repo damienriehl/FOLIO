@@ -156,7 +156,7 @@ def test_tampered_ledger_fails_replay(tmp_path):
         )
 
 
-def _semantic_fixture(tmp_path: Path, tamper=None):
+def _semantic_fixture(tmp_path: Path, tamper=None, thresholds=None):
     """Build snapshot-backed correction qualifications with retained batches."""
     import yaml
     from ontology_qa.correction_pipeline import correction_response_schema
@@ -260,7 +260,7 @@ def _semantic_fixture(tmp_path: Path, tamper=None):
             corpus_hash=corpus_hash, prompt_hash=content_hash(prompt),
             schema_hash=content_hash(canonical_json(schema)),
             policy_hash=policy_hash, metrics=metrics,
-            thresholds=policy["qualification"],
+            thresholds=(thresholds or {}).get(role, policy["qualification"]),
             qualified_at="2026-07-30T00:00:00Z",
             valid_until="2026-08-30T00:00:00Z",
         )
@@ -337,3 +337,21 @@ def test_semantic_correction_qualification_rejects_unbound_responses(tmp_path):
 
     with pytest.raises(ValueError, match="responses differ from receipts"):
         _verify_semantic(*_semantic_fixture(tmp_path, tamper))
+
+
+def test_semantic_correction_qualification_rejects_weaker_thresholds(tmp_path):
+    import yaml
+
+    policy = yaml.safe_load(
+        (ROOT / "qa/ontology/model-policy.yaml").read_text(encoding="utf-8")
+    )
+    weaker = {
+        **policy["qualification"], "minimum_accuracy": 0.5,
+        "minimum_defect_recall": 0.5, "maximum_false_accept_rate": 0.5,
+        "require_repeat_stability": False,
+    }
+    fixture = _semantic_fixture(
+        tmp_path, thresholds={"correction-verifier-1": weaker}
+    )
+    with pytest.raises(ValueError, match="thresholds differ from policy"):
+        _verify_semantic(*fixture)

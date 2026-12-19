@@ -228,9 +228,7 @@ def test_verified_correction_publishes_complete_batch(tmp_path, monkeypatch):
     assert json.loads(evidence.read_text())["candidate_hash"] == result["candidate_hash"]
 
 
-def test_trusted_runner_accepts_with_stubbed_independent_providers(
-    tmp_path, monkeypatch, capsys
-):
+def _stubbed_trusted_run(tmp_path, monkeypatch, capsys, *, thresholds=None):
     baseline = tmp_path / "baseline.owl"
     candidate = tmp_path / "candidate.owl"
     template = """<?xml version="1.0"?>
@@ -325,6 +323,9 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
                 responses=tuple(responses),
             )
 
+    if thresholds is not None:
+        weakened = {**policy, "qualification": {**policy["qualification"], **thresholds}}
+        monkeypatch.setattr(runner, "load_model_policy", lambda path: weakened)
     monkeypatch.setattr(
         runner,
         "_adapter",
@@ -352,6 +353,13 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
     report = json.loads((bundle / "report.json").read_text())
     assert report["payload"]["release_decision"] == "merge_gate_passed"
     assert (bundle / "index.json").is_file()
+    return bundle
+
+
+def test_trusted_runner_accepts_with_stubbed_independent_providers(
+    tmp_path, monkeypatch, capsys
+):
+    bundle = _stubbed_trusted_run(tmp_path, monkeypatch, capsys)
     replayed = replay_bundle(
         bundle,
         report_schema_path=runner.ROOT / "schemas/ontology-qa-report.schema.json",
@@ -393,6 +401,26 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
         else:
             pytest.fail(f"tampered production binding was accepted: {name}")
         path.write_bytes(original)
+
+
+def test_replay_rejects_qualification_thresholds_weaker_than_policy(
+    tmp_path, monkeypatch, capsys
+):
+    bundle = _stubbed_trusted_run(
+        tmp_path, monkeypatch, capsys,
+        thresholds={
+            "minimum_accuracy": 0.5, "minimum_defect_recall": 0.5,
+            "maximum_false_accept_rate": 0.5,
+            "require_repeat_stability": False,
+        },
+    )
+    with pytest.raises(ValueError, match="thresholds differ from policy"):
+        replay_bundle(
+            bundle,
+            report_schema_path=(
+                runner.ROOT / "schemas/ontology-qa-report.schema.json"
+            ),
+        )
 
 
 def test_trusted_correction_acceptance_verifies_qualification_semantics(

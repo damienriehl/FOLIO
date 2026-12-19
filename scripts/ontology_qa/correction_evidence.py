@@ -192,6 +192,8 @@ def verify_correction_lineage(
                     raise ValueError(
                         f"correction qualification metric differs: {role}:{field}"
                     )
+            if qualification.get("thresholds") != model_policy["qualification"]:
+                raise ValueError(f"correction qualification thresholds differ from policy: {role}")
             replayed = create_qualification(
                 role=role, route_id=qualification["route_id"],
                 provider=qualification["provider"],
@@ -202,7 +204,7 @@ def verify_correction_lineage(
                 prompt_hash=qualification["prompt_hash"],
                 schema_hash=qualification["schema_hash"],
                 policy_hash=qualification["policy_hash"], metrics=recomputed,
-                thresholds=qualification["thresholds"],
+                thresholds=model_policy["qualification"],
                 qualified_at=qualification["qualified_at"],
                 valid_until=qualification["valid_until"],
             )
