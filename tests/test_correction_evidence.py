@@ -226,6 +226,15 @@ def _semantic_fixture(tmp_path: Path, tamper=None, thresholds=None):
                         "record_id": record["record_id"],
                         "verdict": case["expected_verdict"],
                         "confidence": 1.0,
+                        "defect_types": (
+                            case["expected_defect_types"]
+                            if case["expected_verdict"] == "defect" else []
+                        ),
+                        "evidence_spans": [{
+                            "source": "context", "quote": record["record_id"],
+                        }],
+                        "preserved_propositions": ["Meaning is preserved."],
+                        "rationale": "The controlled verdict applies.",
                         "proposed_replacement": (
                             case["expected_replacement"] if proposer else None
                         ),
@@ -284,6 +293,41 @@ def _verify_semantic(source, candidate, ledger, evidence, context):
 def test_semantic_correction_qualification_accepts_bound_batches(tmp_path):
     result = _verify_semantic(*_semantic_fixture(tmp_path))
     assert result["correction_count"] == 1
+
+
+def test_semantic_fixture_responses_satisfy_role_schemas(tmp_path):
+    from jsonschema import Draft202012Validator
+    from ontology_qa.correction_pipeline import correction_response_schema
+
+    *_, evidence, _context = _semantic_fixture(tmp_path)
+    base = json.loads((ROOT / "schemas/ontology-review.schema.json").read_text())
+    qualifications = json.loads(evidence.read_text())["qualifications"]
+    for role in ("correction-proposer", "correction-verifier-1", "correction-verifier-2"):
+        schema = correction_response_schema(
+            base, role="proposer" if role == "correction-proposer" else "verifier"
+        )
+        for responses in qualifications[role]["metrics"]["evaluation_rounds"]:
+            for response in responses:
+                Draft202012Validator(schema).validate(response)
+
+
+def test_semantic_correction_qualification_rejects_schema_invalid_response(
+    tmp_path,
+):
+    from jsonschema import ValidationError
+
+    def tamper(role, metrics):
+        if role != "correction-verifier-1":
+            return
+        # Keep receipts and rounds bound and metrics unchanged; only the
+        # response contract is broken, as the live validator would catch.
+        for retained in metrics["evaluation_batches"]:
+            for item in retained:
+                for response in item["receipt"]["responses"]:
+                    response.pop("rationale")
+
+    with pytest.raises(ValidationError, match="rationale"):
+        _verify_semantic(*_semantic_fixture(tmp_path, tamper))
 
 
 def test_semantic_correction_qualification_rejects_missing_batches(tmp_path):

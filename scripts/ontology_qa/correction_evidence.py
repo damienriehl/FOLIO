@@ -168,6 +168,10 @@ def verify_correction_lineage(
             rounds = qualification.get("metrics", {}).get("evaluation_rounds")
             if not isinstance(rounds, list) or len(rounds) != 2:
                 raise ValueError(f"correction qualification lacks rounds: {role}")
+            response_validator = Draft202012Validator(role_schema)
+            for responses in rounds:
+                for response in responses:
+                    response_validator.validate(response)
             verify_qualification_batches(
                 qualification,
                 groups=[(
