@@ -228,9 +228,7 @@ def test_verified_correction_publishes_complete_batch(tmp_path, monkeypatch):
     assert json.loads(evidence.read_text())["candidate_hash"] == result["candidate_hash"]
 
 
-def test_trusted_runner_accepts_with_stubbed_independent_providers(
-    tmp_path, monkeypatch, capsys
-):
+def _stubbed_trusted_run(tmp_path, monkeypatch, capsys, *, thresholds=None):
     baseline = tmp_path / "baseline.owl"
     candidate = tmp_path / "candidate.owl"
     template = """<?xml version="1.0"?>
@@ -303,7 +301,8 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
                 )
                 if proposer:
                     verdict = "defect"
-                    replacement = record["expected_replacement"]
+                    assert "expected_replacement" not in record
+                    replacement = record["source"]
                 responses.append({
                     "record_id": record["record_id"],
                     "verdict": verdict,
@@ -324,6 +323,9 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
                 responses=tuple(responses),
             )
 
+    if thresholds is not None:
+        weakened = {**policy, "qualification": {**policy["qualification"], **thresholds}}
+        monkeypatch.setattr(runner, "load_model_policy", lambda path: weakened)
     monkeypatch.setattr(
         runner,
         "_adapter",
@@ -351,6 +353,13 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
     report = json.loads((bundle / "report.json").read_text())
     assert report["payload"]["release_decision"] == "merge_gate_passed"
     assert (bundle / "index.json").is_file()
+    return bundle
+
+
+def test_trusted_runner_accepts_with_stubbed_independent_providers(
+    tmp_path, monkeypatch, capsys
+):
+    bundle = _stubbed_trusted_run(tmp_path, monkeypatch, capsys)
     replayed = replay_bundle(
         bundle,
         report_schema_path=runner.ROOT / "schemas/ontology-qa-report.schema.json",
@@ -392,3 +401,77 @@ def test_trusted_runner_accepts_with_stubbed_independent_providers(
         else:
             pytest.fail(f"tampered production binding was accepted: {name}")
         path.write_bytes(original)
+
+
+def test_replay_rejects_qualification_thresholds_weaker_than_policy(
+    tmp_path, monkeypatch, capsys
+):
+    bundle = _stubbed_trusted_run(
+        tmp_path, monkeypatch, capsys,
+        thresholds={
+            "minimum_accuracy": 0.5, "minimum_defect_recall": 0.5,
+            "maximum_false_accept_rate": 0.5,
+            "require_repeat_stability": False,
+        },
+    )
+    with pytest.raises(ValueError, match="thresholds differ from policy"):
+        replay_bundle(
+            bundle,
+            report_schema_path=(
+                runner.ROOT / "schemas/ontology-qa-report.schema.json"
+            ),
+        )
+
+
+def test_trusted_correction_acceptance_verifies_qualification_semantics(
+    tmp_path, monkeypatch, capsys
+):
+    template = """<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+ xmlns:owl="http://www.w3.org/2002/07/owl#"
+ xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+ <owl:Class rdf:about="https://example.test/Thing">
+  <skos:prefLabel xml:lang="en">Thing</skos:prefLabel>
+  <skos:definition xml:lang="en">{definition}</skos:definition>
+ </owl:Class>
+</rdf:RDF>
+"""
+    baseline = tmp_path / "baseline.owl"
+    candidate = tmp_path / "candidate.owl"
+    baseline.write_text(template.format(definition="Old definition."))
+    candidate.write_text(template.format(definition="Clear new definition."))
+    for name in ("ledger.json", "evidence.json"):
+        (tmp_path / name).write_text("[]\n")
+    captured = {}
+
+    def capture(**kwargs):
+        captured.update(kwargs)
+        raise ValueError("captured correction verification")
+
+    monkeypatch.setattr(runner, "verify_correction_lineage", capture)
+    bundle = tmp_path / "bundle"
+    monkeypatch.setattr(sys, "argv", [
+        "run_trusted_ontology_qa.py",
+        "--baseline", str(baseline),
+        "--candidate", str(candidate),
+        "--reviewed-sha", "1" * 40,
+        "--bundle", str(bundle),
+        "--cache", str(tmp_path / "cache"),
+        "--correction-source", str(baseline),
+        "--correction-ledger", str(tmp_path / "ledger.json"),
+        "--correction-evidence", str(tmp_path / "evidence.json"),
+    ])
+
+    assert runner.main() == 1
+    assert "captured correction verification" in capsys.readouterr().err
+    assert captured["model_policy"] == load_model_policy(
+        runner.ROOT / "qa/ontology/model-policy.yaml"
+    )
+    for keyword, snapshot in (
+        ("slice_controls_path", "eval-slice-controls.json"),
+        ("review_schema_path", "review-schema.json"),
+        ("proposal_prompt_path", "prompt-correction-proposal.md"),
+        ("verification_prompt_path", "prompt-correction-verification.md"),
+    ):
+        assert Path(captured[keyword]) == bundle / snapshot
+        assert Path(captured[keyword]).is_file()

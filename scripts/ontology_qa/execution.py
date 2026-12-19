@@ -105,6 +105,23 @@ class ImmutableReviewCache:
         temporary.replace(path)
 
 
+def provider_schema(schema: dict[str, Any]) -> dict[str, Any]:
+    """Project the closed schema onto provider-supported structural keywords."""
+    unsupported = {"allOf", "if", "then", "else", "uniqueItems"}
+    return {
+        key: (
+            provider_schema(value) if isinstance(value, dict)
+            else [
+                provider_schema(item) if isinstance(item, dict) else item
+                for item in value
+            ] if isinstance(value, list)
+            else value
+        )
+        for key, value in schema.items()
+        if key not in unsupported
+    }
+
+
 def request_identity(
     *,
     provider: str,
@@ -171,6 +188,13 @@ class ReviewExecutor:
             maximum_output_tokens=maximum_output_tokens,
         )
         receipt = adapter.assess(request)
+        if (
+            receipt.provider != adapter.provider
+            or receipt.requested_model != adapter.model
+            or receipt.actual_model != adapter.model
+            or receipt.request_id != request.request_id
+        ):
+            raise ValueError("fresh receipt route or request mismatch")
         if validator is not None:
             validator(receipt)
         self.cache.publish(receipt)

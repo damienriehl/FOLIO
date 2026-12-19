@@ -1,8 +1,33 @@
 # Automated Ontology QA — Status
 
-STATE: foli-1 local build reviewed and committed; full-size manifest preflight and live canary unverified
+STATE: foli-1 local build reviewed and committed; full-size manifest preflight and live canary unverified. foli-2 offline qualification repairs verified; live Release B qualification remains blocked.
 
-Last updated: 2026-10-26
+Last updated: 2026-12-19
+
+## 2026-12-19 — foli-2 refresh against main
+
+- Merged `main` into `drawdown/foli-2` (PR #9) and resolved the status-file conflicts in favor of main's current foli-1 state plus foli-2's open lines.
+- Fixed both open Codex review findings: the trusted runner now applies semantic qualification verification to supplied correction evidence, and qualification replay binds each round's responses to reconstructed blind requests and route-checked receipts. Evidence without batch bindings now fails closed.
+- Local full suite: `489 passed, 2 skipped` (pyarrow absent from the test requirements). No provider calls, credentials, spend, or ontology changes.
+
+## 2026-10-26 — foli-2 offline qualification build
+
+- Implemented blind correction qualification inputs, exact two-round scoring, true defect-recall accounting, strict fresh/cached served-identity checks, and semantic replay for production and correction qualifications.
+- Added regression coverage for answer-key exclusion, exact proposer replacement stability, incomplete response sets, non-detection outcomes, raw Google identity omissions/mismatches, and fresh receipt route/request mismatches.
+- Fresh pre-change baseline: `191 passed in 50.12s`. Focused post-change suite: `60 passed in 2.66s`; final full suite: `205 passed in 49.74s`; Python compilation and diff checks passed. No provider calls, credentials, spend, ontology changes, schema migrations, dependencies, or deployment changes occurred.
+- Release B is **not qualified**. The six-role live OpenAI/Google gate and broader source-grounded legal-language evidence remain outstanding. Numeric controls only establish their narrow mechanical coverage.
+- Cockpit scanner attribution cannot be executed in this environment; the top-level state remains explicitly attributed to repository `folio` for the controller to verify.
+
+## 2026-10-26 — foli-2 qualification plan
+
+- Repository: `folio`; branch: `drawdown/foli-2`. Planning baseline: `417a5e2ece96b011d4209986aa8a5a454c521cca`, clean working tree and no configured remotes.
+- Plan: `docs/plans/2026-10-26-1320-fix-release-b-provider-qualification-plan.md`. Scope is Release B qualification correctness and its evidence consumers; the full Release A Actions canary remains `foli-1`, and a general offline readiness reporter remains `foli-4`.
+- Static inspection found correction-answer leakage, proposer repeat scoring that ignores replacement text, recall that credits abstentions, a Google fallback that supplies missing served identity, and correction qualification metrics that are not recomputed during replay. The plan assigns focused fixes and offline regression tests; none is implemented in this stage.
+- Plan review covered coherence, feasibility, scope, provider trust, and adversarial checks. One finding was resolved by specifying retained blind-request/receipt bindings and a legacy-evidence regression; no review findings remain. The confidence and document checks passed. Automatic cross-model review is disabled by checkout configuration; the campaign's Astra and Fable reviews remain controller-owned prerequisites.
+- Re-verification was source inspection only. No tests, provider calls, credentials, spend, workflow dispatches, or remote publication occurred. Historical results below retain their original dates and are not a fresh passing baseline.
+- Genuine provider availability and qualification remain unverified. Current model pins are configuration; the historical model/cost proposal was not adopted. Neutral numeric controls do not establish broad legal-language competence.
+- The chief campaign source and Cockpit scanner are absent from this sandbox. The lane's supplied campaign rules were preserved; the controller must reconcile the Goal Capsule and cited R-IDs and verify scanner attribution to `folio`. Matching top-level filenames is not evidence that the scanner ran.
+- Live provider access, bounded spend, and existing trusted-environment approval remain external prerequisites. The local build can proceed independently after controller handoff; Release B must stay open until genuine evidence satisfies the plan.
 
 ## Release A outcome
 
